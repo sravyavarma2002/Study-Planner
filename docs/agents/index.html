@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Study Planner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📚%3C/text%3E%3C/svg%3E">
+<script>
+/* Set light or dark before the page shows, so it does not flash */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('studyPlanner.theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') {
+    t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f3f5fa;
+  --card: #ffffff;
+  --text: #1f2a44;
+  --muted: #5f6b86;
+  --border: #e3e8f2;
+  --accent: #5a68d6;
+  --accent-text: #ffffff;
+  --accent-soft: #eceefd;
+  --track: #e3e8f4;
+  --mint: #7fd1b9;
+  --shadow: 0 6px 20px rgba(40, 55, 100, 0.08);
+  --chip-s: 75%;
+  --chip-l: 91%;
+  --chip-t: 28%;
+  --low: #2f9e6e;
+  --med: #c98a1b;
+  --high: #c0392b;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #10131c;
+  --card: #1a1f2e;
+  --text: #e8ecf7;
+  --muted: #9aa5c0;
+  --border: #2a3248;
+  --accent: #8e9aff;
+  --accent-text: #12152a;
+  --accent-soft: #262c47;
+  --track: #2a3248;
+  --mint: #5fb89f;
+  --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --chip-s: 35%;
+  --chip-l: 26%;
+  --chip-t: 84%;
+  --low: #5ccb98;
+  --med: #eab94f;
+  --high: #f08585;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  transition: background 0.3s, color 0.3s;
+}
+h1, h2 { font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+.wrap { max-width: 1000px; margin: 0 auto; padding: 20px 16px 48px; }
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+h1 { font-size: 1.7rem; margin: 0; }
+.sub { margin: 2px 0 0; color: var(--muted); }
+h2 { font-size: 1.1rem; margin: 0 0 12px; }
+
+.warn {
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin: 0 0 16px;
+}
+
+/* Layout: one column on phones, two columns on computers */
+.layout { display: grid; gap: 16px; grid-template-columns: 1fr; }
+.card {
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 20px;
+  box-shadow: var(--shadow);
+  transition: background 0.3s, border-color 0.3s;
+}
+@media (min-width: 860px) {
+  .layout {
+    grid-template-columns: 1fr 300px;
+    grid-template-areas:
+      "progress timer"
+      "add      timer"
+      "list     timer";
+  }
+  .progress-card { grid-area: progress; }
+  .add-card { grid-area: add; }
+  .list-card { grid-area: list; }
+  .timer-card { grid-area: timer; align-self: start; position: sticky; top: 16px; }
+}
+
+/* Buttons and inputs */
+.btn {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--accent);
+  color: var(--accent-text);
+  transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+}
+.btn:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.06); box-shadow: var(--shadow); }
+.btn:active:not(:disabled) { transform: none; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.ghost { background: var(--accent-soft); color: var(--text); }
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.full { grid-column: 1 / -1; }
+.lbl { display: block; font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+input[type="text"], input[type="date"], select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input[type="text"]:hover, input[type="date"]:hover, select:hover { border-color: var(--accent); }
+.form-actions { margin-top: 14px; }
+
+/* Progress */
+.bar { height: 14px; border-radius: 99px; background: var(--track); overflow: hidden; }
+.fill {
+  height: 100%;
+  width: 0;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), var(--mint));
+  transition: width 0.5s ease;
+}
+.progress-text { margin: 10px 0 0; color: var(--muted); }
+
+/* Filters and task list */
+.filters { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.filters label { flex: 1 1 140px; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 8px 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 5px solid hsl(var(--h) 60% 62%);
+  border-radius: 14px;
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.2s;
+}
+.task:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.task input[type="checkbox"] { width: 22px; height: 22px; flex: none; cursor: pointer; accent-color: var(--accent); }
+.task-body { flex: 1; min-width: 0; }
+.task-name { font-weight: 600; overflow-wrap: anywhere; }
+.task.done { opacity: 0.7; }
+.task.done .task-name { text-decoration: line-through; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; font-size: 0.85rem; }
+.chip {
+  padding: 2px 10px;
+  border-radius: 99px;
+  font-weight: 600;
+  background: hsl(var(--h) var(--chip-s) var(--chip-l));
+  color: hsl(var(--h) 45% var(--chip-t));
+}
+.due { color: var(--muted); }
+.due.late { color: var(--high); font-weight: 600; }
+.prio { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.prio::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.prio.low { --c: var(--low); }
+.prio.medium { --c: var(--med); }
+.prio.high { --c: var(--high); }
+.del {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.del:hover { background: var(--accent-soft); color: var(--high); }
+.empty { text-align: center; color: var(--muted); padding: 26px 8px; margin: 0; }
+
+/* Focus timer */
+.timer-card { text-align: center; }
+.ring {
+  --p: 0;
+  width: 200px;
+  height: 200px;
+  margin: 14px auto;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--track) 0);
+}
+.ring-inner {
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  background: var(--card);
+  display: grid;
+  place-items: center;
+}
+.time { font-size: 2.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.msg { min-height: 1.5em; margin: 12px 0 0; color: var(--muted); font-size: 0.9rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>📚 Study Planner</h1>
+      <p class="sub">Plan your work. Focus. Tick it off.</p>
+    </div>
+    <button class="btn ghost" id="themeBtn" type="button">🌙 Dark</button>
+  </header>
+
+  <p class="warn" id="saveWarn" hidden>This browser is not letting the page save your tasks. They will disappear when you close the page.</p>
+
+  <main class="layout">
+    <section class="card progress-card" aria-labelledby="progTitle">
+      <h2 id="progTitle">Your progress</h2>
+      <div class="bar" id="bar" role="progressbar" aria-labelledby="progTitle" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="fill" id="fill"></div>
+      </div>
+      <p class="progress-text" id="progressText"></p>
+    </section>
+
+    <section class="card add-card" aria-labelledby="addTitle">
+      <h2 id="addTitle">Add a task</h2>
+      <form id="form" autocomplete="off">
+        <div class="form-grid">
+          <div class="full">
+            <label class="lbl" for="name">Task name</label>
+            <input type="text" id="name" maxlength="100" required placeholder="e.g. Read chapter 4">
+          </div>
+          <div>
+            <label class="lbl" for="subject">Subject</label>
+            <input type="text" id="subject" list="subjectList" maxlength="30" required placeholder="e.g. Math">
+            <datalist id="subjectList"></datalist>
+          </div>
+          <div>
+            <label class="lbl" for="due">Due date</label>
+            <input type="date" id="due">
+          </div>
+          <div>
+            <label class="lbl" for="priority">Priority</label>
+            <select id="priority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="btn" type="submit">Add task</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card list-card" aria-labelledby="listTitle">
+      <h2 id="listTitle">Your tasks</h2>
+      <div class="filters">
+        <label>
+          <span class="lbl">Subject</span>
+          <select id="fSubject"></select>
+        </label>
+        <label>
+          <span class="lbl">Status</span>
+          <select id="fStatus">
+            <option value="all">All tasks</option>
+            <option value="todo">Not done</option>
+            <option value="done">Done</option>
+          </select>
+        </label>
+      </div>
+      <ul id="list"></ul>
+      <p class="empty" id="empty" hidden></p>
+    </section>
+
+    <aside class="card timer-card" aria-labelledby="timerTitle">
+      <h2 id="timerTitle">Focus timer</h2>
+      <div class="ring" id="ring">
+        <div class="ring-inner">
+          <div class="time" id="time" role="timer">25:00</div>
+        </div>
+      </div>
+      <div class="timer-btns">
+        <button class="btn" id="start" type="button">Start</button>
+        <button class="btn ghost" id="pause" type="button" disabled>Pause</button>
+        <button class="btn ghost" id="reset" type="button">Reset</button>
+      </div>
+      <p class="msg" id="timerMsg" aria-live="polite"></p>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'studyPlanner.v1';
+  var THEME_KEY = 'studyPlanner.theme';
+  var HUES = [225, 160, 35, 340, 270, 190, 100, 15, 295, 55];   // one color family per subject
+  var TOTAL = 25 * 60;                                          // timer length in seconds
+
+  var state = { tasks: [], colors: Object.create(null) };
+  var filterSubject = '';
+  var filterStatus = 'all';
+
+  function $(id) { return document.getElementById(id); }
+
+  // Make an element with optional class and text. Text is always added as plain text (safe).
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  /* ---------- Saving and loading ---------- */
+
+  // Clean one saved task so odd or edited data cannot cause trouble
+  function cleanTask(t) {
+    if (!t || typeof t !== 'object') return null;
+    var name = String(t.name || '').trim().slice(0, 100);
+    var subject = String(t.subject || '').trim().slice(0, 30);
+    if (!name || !subject) return null;
+    return {
+      id: String(t.id || uid()).slice(0, 40),
+      name: name,
+      subject: subject,
+      due: /^\d{4}-\d{2}-\d{2}$/.test(t.due) ? t.due : '',
+      priority: ['low', 'medium', 'high'].indexOf(t.priority) > -1 ? t.priority : 'medium',
+      done: t.done === true
+    };
+  }
+
+  function load() {
+    try {
+      var data = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (data && Array.isArray(data.tasks)) {
+        state.tasks = data.tasks.map(cleanTask).filter(Boolean);
+        if (data.colors && typeof data.colors === 'object') {
+          Object.keys(data.colors).forEach(function (k) {
+            var v = data.colors[k];
+            if (Number.isInteger(v) && v >= 0) state.colors[k] = v;
+          });
+        }
+      }
+    } catch (e) { /* nothing saved yet, or unreadable: start fresh */ }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      $('saveWarn').hidden = true;
+    } catch (e) {
+      $('saveWarn').hidden = false;
+    }
+  }
+
+  /* ---------- Subjects and colors ---------- */
+
+  // Each new subject gets the next color. The choice is remembered.
+  function hueFor(subject) {
+    var key = subject.toLowerCase();
+    if (!(key in state.colors)) state.colors[key] = Object.keys(state.colors).length;
+    return HUES[state.colors[key] % HUES.length];
+  }
+
+  function subjectList() {
+    var seen = Object.create(null);
+    var out = [];
+    state.tasks.forEach(function (t) {
+      var k = t.subject.toLowerCase();
+      if (!seen[k]) { seen[k] = true; out.push(t.subject); }
+    });
+    return out.sort(function (a, b) { return a.localeCompare(b); });
+  }
+
+  function option(value, text) {
+    var o = document.createElement('option');
+    o.value = value;
+    o.textContent = text;
+    return o;
+  }
+
+  function renderSubjects() {
+    var subjects = subjectList();
+    var select = $('fSubject');
+    var datalist = $('subjectList');
+    select.textContent = '';
+    datalist.textContent = '';
+    select.appendChild(option('', 'All subjects'));
+    subjects.forEach(function (s) {
+      select.appendChild(option(s.toLowerCase(), s));
+      datalist.appendChild(option(s, ''));
+    });
+    var stillThere = subjects.some(function (s) { return s.toLowerCase() === filterSubject; });
+    if (!stillThere) filterSubject = '';
+    select.value = filterSubject;
+  }
+
+  /* ---------- Dates ---------- */
+
+  function startOfToday() {
+    var n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  }
+
+  function dueInfo(t) {
+    if (!t.due) return null;
+    var parts = t.due.split('-').map(Number);
+    var date = new Date(parts[0], parts[1] - 1, parts[2]);
+    var days = Math.round((date - startOfToday()) / 86400000);
+    var opts = { month: 'short', day: 'numeric' };
+    if (parts[0] !== new Date().getFullYear()) opts.year = 'numeric';
+    var nice = date.toLocaleDateString(undefined, opts);
+    if (days === 0) return { text: 'Due today', late: false };
+    if (days === 1) return { text: 'Due tomorrow', late: false };
+    if (days < 0 && !t.done) return { text: 'Overdue: ' + nice, late: true };
+    return { text: 'Due ' + nice, late: false };
+  }
+
+  /* ---------- Drawing the page ---------- */
+
+  function compareTasks(a, b) {
+    if (a.done !== b.done) return a.done ? 1 : -1;               // not done first
+    var da = a.due || '9999-12-31';
+    var db = b.due || '9999-12-31';
+    if (da !== db) return da < db ? -1 : 1;                       // soonest due date first
+    var weight = { high: 0, medium: 1, low: 2 };
+    return weight[a.priority] - weight[b.priority];               // then high priority first
+  }
+
+  function taskEl(t) {
+    var li = el('li', 'task' + (t.done ? ' done' : ''));
+    li.dataset.id = t.id;
+    li.style.setProperty('--h', hueFor(t.subject));
+
+    var cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = t.done;
+    cb.setAttribute('aria-label', 'Done: ' + t.name);
+
+    var body = el('div', 'task-body');
+    body.appendChild(el('div', 'task-name', t.name));
+
+    var meta = el('div', 'meta');
+    meta.appendChild(el('span', 'chip', t.subject));
+    var due = dueInfo(t);
+    if (due) meta.appendChild(el('span', 'due' + (due.late ? ' late' : ''), due.text));
+    var label = t.priority.charAt(0).toUpperCase() + t.priority.slice(1) + ' priority';
+    meta.appendChild(el('span', 'prio ' + t.priority, label));
+    body.appendChild(meta);
+
+    var del = el('button', 'del', '✕');
+    del.type = 'button';
+    del.setAttribute('aria-label', 'Delete task: ' + t.name);
+
+    li.appendChild(cb);
+    li.appendChild(body);
+    li.appendChild(del);
+    return li;
+  }
+
+  function renderProgress() {
+    var total = state.tasks.length;
+    var done = state.tasks.filter(function (t) { return t.done; }).length;
+    var pct = total ? Math.round(done / total * 100) : 0;
+    $('fill').style.width = pct + '%';
+    $('bar').setAttribute('aria-valuenow', pct);
+    var text;
+    if (!total) text = 'No tasks yet. Add your first one below.';
+    else if (done === total) text = 'All ' + total + ' tasks done. Great job! 🎉';
+    else text = done + ' of ' + total + ' tasks done (' + pct + '%)';
+    $('progressText').textContent = text;
+  }
+
+  function renderList() {
+    var list = $('list');
+    var empty = $('empty');
+    list.textContent = '';
+    var shown = state.tasks.filter(function (t) {
+      var subjectOk = !filterSubject || t.subject.toLowerCase() === filterSubject;
+      var statusOk = filterStatus === 'all' || (filterStatus === 'done') === t.done;
+      return subjectOk && statusOk;
+    }).sort(compareTasks);
+
+    if (shown.length === 0) {
+      empty.textContent = state.tasks.length === 0
+        ? 'No tasks yet. Add your first task above.'
+        : 'No tasks match these filters.';
+      empty.hidden = false;
+    } else {
+      empty.hidden = true;
+      shown.forEach(function (t) { list.appendChild(taskEl(t)); });
+    }
+  }
+
+  // Redraw everything. If focusId is given, keep keyboard focus on that task's checkbox.
+  function render(focusId) {
+    renderSubjects();
+    renderProgress();
+    renderList();
+    if (focusId) {
+      var items = $('list').children;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].dataset.id === focusId) { items[i].querySelector('input').focus(); break; }
+      }
+    }
+  }
+
+  /* ---------- Add, tick, delete, filter ---------- */
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('name').value.trim();
+    var subject = $('subject').value.trim();
+    if (!name) { $('name').focus(); return; }
+    if (!subject) { $('subject').focus(); return; }
+
+    // Same subject typed with different capital letters counts as one subject
+    var existing = subjectList().filter(function (s) { return s.toLowerCase() === subject.toLowerCase(); })[0];
+    if (existing) subject = existing;
+
+    hueFor(subject);
+    state.tasks.push({
+      id: uid(),
+      name: name,
+      subject: subject,
+      due: $('due').value,
+      priority: $('priority').value,
+      done: false
+    });
+    save();
+    $('name').value = '';
+    $('due').value = '';
+    render();
+    $('name').focus();
+  });
+
+  $('list').addEventListener('change', function (e) {
+    if (e.target.type !== 'checkbox') return;
+    var id = e.target.closest('li').dataset.id;
+    var task = state.tasks.filter(function (t) { return t.id === id; })[0];
+    if (!task) return;
+    task.done = e.target.checked;
+    save();
+    render(id);
+  });
+
+  $('list').addEventListener('click', function (e) {
+    var btn = e.target.closest('.del');
+    if (!btn) return;
+    var id = btn.closest('li').dataset.id;
+    state.tasks = state.tasks.filter(function (t) { return t.id !== id; });
+    save();
+    render();
+  });
+
+  $('fSubject').addEventListener('change', function () { filterSubject = this.value; renderList(); });
+  $('fStatus').addEventListener('change', function () { filterStatus = this.value; renderList(); });
+
+  /* ---------- Focus timer ---------- */
+
+  var remaining = TOTAL;   // seconds left
+  var endAt = 0;           // the clock time when the timer will finish
+  var ticker = null;       // set while the timer is running
+
+  function drawTimer() {
+    var m = Math.floor(remaining / 60);
+    var s = remaining % 60;
+    var text = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    $('time').textContent = text;
+    $('ring').style.setProperty('--p', ((TOTAL - remaining) / TOTAL * 100).toFixed(1));
+    document.title = ticker ? text + ' · Study Planner' : 'Study Planner';
+    $('start').disabled = !!ticker;
+    $('pause').disabled = !ticker;
+    $('start').textContent = (!ticker && remaining > 0 && remaining < TOTAL) ? 'Resume' : 'Start';
+  }
+
+  function secondsLeft() { return Math.max(0, Math.ceil((endAt - Date.now()) / 1000)); }
+
+  function stopTicker() {
+    if (ticker) { clearInterval(ticker); ticker = null; }
+  }
+
+  function tick() {
+    remaining = secondsLeft();
+    if (remaining === 0) {
+      stopTicker();
+      $('timerMsg').textContent = 'Time is up! Take a 5-minute break. 🎉';
+    }
+    drawTimer();
+  }
+
+  $('start').addEventListener('click', function () {
+    if (ticker) return;
+    if (remaining === 0) remaining = TOTAL;
+    endAt = Date.now() + remaining * 1000;
+    ticker = setInterval(tick, 250);
+    $('timerMsg').textContent = 'Stay focused. You can do it!';
+    drawTimer();
+  });
+
+  $('pause').addEventListener('click', function () {
+    if (!ticker) return;
+    remaining = secondsLeft();
+    stopTicker();
+    $('timerMsg').textContent = 'Paused.';
+    drawTimer();
+  });
+
+  $('reset').addEventListener('click', function () {
+    stopTicker();
+    remaining = TOTAL;
+    $('timerMsg').textContent = '';
+    drawTimer();
+  });
+
+  /* ---------- Light and dark mode ---------- */
+
+  function showThemeButton() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    $('themeBtn').textContent = dark ? '☀️ Light' : '🌙 Dark';
+  }
+
+  $('themeBtn').addEventListener('click', function () {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var next = dark ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+    showThemeButton();
+  });
+
+  /* ---------- Start ---------- */
+
+  load();
+  showThemeButton();
+  render();
+  drawTimer();
+})();
+</script>
+</body>
+</html>
